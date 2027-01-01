@@ -76,7 +76,7 @@ th,td{border:1px solid #ddd;padding:9px;text-align:left}th{background:#eff6ff}
 <div class="tablewrap">
 <table>
 <thead><tr>
-<th>S.No</th><th>Internal / External</th><th>Title</th><th>Name</th>
+<th>S.No</th><th>Internal / External</th><th>Name</th>
 <th>Designation</th><th>Department</th>
 <th>College Code</th><th>College Name</th>
 <th>Bank Account Number</th><th>IFSC Code</th><th>Bank Name</th><th>Branch Name</th><th>Action</th>
@@ -178,8 +178,9 @@ list.innerHTML="";
 let sno=1;
 snap.forEach(doc=>{
 const s=doc.data();
+const fullName=((s.title||"")+" "+(s.name||"")).trim();
 list.innerHTML+=`<tr>
-<td>${sno++}</td><td>${s.type||""}</td><td>${s.title||""}</td><td>${s.name||""}</td>
+<td>${sno++}</td><td>${s.type||""}</td><td>${fullName}</td>
 <td>${s.designation||""}</td><td>${s.department||""}</td>
 <td>${s.collegeCode||""}</td><td>${s.collegeName||""}</td>
 <td>${s.bankAccount||""}</td><td>${s.ifsc||""}</td>

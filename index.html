@@ -1,10 +1,61 @@
 <!DOCTYPE html>
 <html>
 <head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>COE Software</title>
+<style>
+body{font-family:Arial;background:#f1f5f9;margin:0}
+.box{max-width:380px;margin:80px auto;background:white;padding:30px;border-radius:12px;box-shadow:0 4px 20px #0002;text-align:center}
+input{width:100%;padding:12px;margin:8px 0;box-sizing:border-box;border:1px solid #ccc;border-radius:8px}
+button{width:100%;padding:12px;background:#2563eb;color:white;border:0;border-radius:8px;font-size:16px;cursor:pointer}
+#msg{color:red}
+</style>
 </head>
-<body style="font-family:Arial; text-align:center; margin-top:100px;">
-<h1>COE Software</h1>
-<p>Website Working Successfully ✅</p>
+<body>
+<div class="box" id="loginBox">
+<h2>COE Software</h2>
+<p>Admin Login</p>
+<input id="email" type="email" placeholder="Email">
+<input id="pass" type="password" placeholder="Password">
+<button onclick="login()">Login</button>
+<p id="msg"></p>
+</div>
+
+<div class="box" id="dash" style="display:none">
+<h2>Welcome Admin ✅</h2>
+<p id="userEmail"></p>
+<p>Firebase Login Working Successfully</p>
+<button onclick="logout()">Logout</button>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDDFYY0Tv8niykA5fNGs35qVV-1D2nLdYc",
+  authDomain: "coe-software.firebaseapp.com",
+  projectId: "coe-software",
+  storageBucket: "coe-software.firebasestorage.app",
+  messagingSenderId: "869846837370",
+  appId: "1:869846837370:web:f16d3d70da2d4992c0f3c3"
+};
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+function login(){
+  msg.innerText = "Checking...";
+  auth.signInWithEmailAndPassword(email.value, pass.value)
+  .catch(e => msg.innerText = e.message);
+}
+function logout(){ auth.signOut(); }
+
+auth.onAuthStateChanged(user => {
+  loginBox.style.display = user ? "none" : "block";
+  dash.style.display = user ? "block" : "none";
+  if(user) userEmail.innerText = user.email;
+});
+</script>
 </body>
 </html>

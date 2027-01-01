@@ -8,8 +8,9 @@ body{font-family:Arial;background:#f1f5f9;margin:0;padding:20px}
 .box{max-width:1150px;margin:30px auto;background:white;padding:25px;border-radius:12px;box-shadow:0 4px 20px #0002}
 .login{max-width:380px;text-align:center}
 input,select{width:100%;padding:11px;margin:6px 0;box-sizing:border-box;border:1px solid #ccc;border-radius:8px}
-button{padding:11px 18px;background:#2563eb;color:white;border:0;border-radius:8px;cursor:pointer}
-.red{background:#dc2626}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{padding:11px 18px;background:#2563eb;color:white;border:0;border-radius:8px;cursor:pointer;margin:3px}
+.red{background:#dc2626}.green{background:#16a34a}.orange{background:#ea580c}.grey{background:#475569}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .tablewrap{overflow-x:auto}
 table{width:100%;border-collapse:collapse;margin-top:20px;white-space:nowrap}
 th,td{border:1px solid #ddd;padding:9px;text-align:left}th{background:#eff6ff}
@@ -34,7 +35,7 @@ th,td{border:1px solid #ddd;padding:9px;text-align:left}th{background:#eff6ff}
 </div>
 <p id="userEmail"></p>
 
-<h3>Add Staff</h3>
+<h3 id="formTitle">Add Staff</h3>
 <div class="grid">
 <select id="type">
 <option value="">Internal / External</option>
@@ -69,10 +70,22 @@ th,td{border:1px solid #ddd;padding:9px;text-align:left}th{background:#eff6ff}
 <input id="bankname" placeholder="Bank Name (Auto Fill)">
 <input id="branch" placeholder="Branch Name (Auto Fill)">
 </div>
-<button onclick="addStaff()">Add Staff</button>
+<button id="saveBtn" onclick="saveStaff()">Add Staff</button>
+<button class="grey" id="cancelBtn" style="display:none" onclick="clearForm()">Cancel Edit</button>
 <p id="smsg"></p>
 
+<hr>
+<h3>Excel Import</h3>
+<button class="orange" onclick="downloadTemplate()">Template Download</button>
+<input type="file" id="excelFile" accept=".xlsx,.xls,.csv">
+<button class="green" onclick="importExcel()">Excel Import</button>
+<p id="imsg"></p>
+
+<hr>
 <h3>Staff List</h3>
+<input id="search" placeholder="Search Name / Department / College..." oninput="renderStaff()">
+<button class="green" onclick="downloadExcel()">Excel Download</button>
+
 <div class="tablewrap">
 <table>
 <thead><tr>
@@ -89,6 +102,7 @@ th,td{border:1px solid #ddd;padding:9px;text-align:left}th{background:#eff6ff}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
 <script>
 const firebaseConfig={
 apiKey:"AIzaSyDDFYY0Tv8niykA5fNGs35qVV-1D2nLdYc",
@@ -100,7 +114,7 @@ appId:"1:869846837370:web:f16d3d70da2d4992c0f3c3"
 };
 firebase.initializeApp(firebaseConfig);
 const auth=firebase.auth(), db=firebase.firestore();
-let ifscValid=false;
+let ifscValid=false, editId=null, staffData=[];
 
 function login(){
 msg.innerText="Checking...";
@@ -117,81 +131,201 @@ if(user){userEmail.innerText=user.email;loadStaff();}
 
 async function checkIFSC(){
 const code=ifsc.value.trim().toUpperCase();
-ifsc.value=code;
-ifscValid=false;
+ifsc.value=code;ifscValid=false;
 bankname.value="";branch.value="";
-if(code.length===0){ifscmsg.innerText="";return;}
+if(!code){ifscmsg.innerText="";return;}
 if(code.length<11){
 ifscmsg.style.color="orange";
-ifscmsg.innerText="IFSC 11 characters venum ("+code.length+"/11)";
-return;
+ifscmsg.innerText="IFSC 11 characters venum ("+code.length+"/11)";return;
 }
 if(!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(code)){
-ifscmsg.style.color="red";
-ifscmsg.innerText="Wrong IFSC Code ❌";
-return;
+ifscmsg.style.color="red";ifscmsg.innerText="Wrong IFSC Code ❌";return;
 }
-ifscmsg.style.color="blue";
-ifscmsg.innerText="Checking IFSC...";
+ifscmsg.style.color="blue";ifscmsg.innerText="Checking IFSC...";
 try{
 const res=await fetch("https://ifsc.razorpay.com/"+code);
 if(!res.ok) throw new Error();
 const data=await res.json();
-bankname.value=data.BANK||"";
-branch.value=data.BRANCH||"";
-ifscValid=true;
-ifscmsg.style.color="green";
+bankname.value=data.BANK||"";branch.value=data.BRANCH||"";
+ifscValid=true;ifscmsg.style.color="green";
 ifscmsg.innerText="Correct IFSC Code ✅";
 }catch(e){
-ifscValid=false;
-ifscmsg.style.color="red";
+ifscValid=false;ifscmsg.style.color="red";
 ifscmsg.innerText="Wrong IFSC Code ❌";
 }
 }
 
-async function addStaff(){
-if(!sname.value||!dept.value){smsg.style.color="red";smsg.innerText="Name + Department kandippa venum";return;}
-if(ifsc.value.trim() && !ifscValid){
-smsg.style.color="red";
-smsg.innerText="Wrong IFSC Code ❌ Correct IFSC enter pannunga";
-return;
-}
-await db.collection("staff").add({
+function getFormData(){
+return{
 type:type.value,title:title.value,
 name:sname.value.trim(),designation:desig.value,department:dept.value.trim(),
-collegeCode:String(collegecode.value).trim(),
-collegeName:college.value.trim(),
+collegeCode:String(collegecode.value).trim(),collegeName:college.value.trim(),
 bankAccount:String(bankacc.value).trim(),
 ifsc:ifsc.value.trim().toUpperCase(),
-bankName:bankname.value.trim(),branch:branch.value.trim(),
-createdAt:firebase.firestore.FieldValue.serverTimestamp()
-});
+bankName:bankname.value.trim(),branch:branch.value.trim()
+};
+}
+
+async function saveStaff(){
+if(!sname.value||!dept.value){smsg.style.color="red";smsg.innerText="Name + Department kandippa venum";return;}
+if(ifsc.value.trim() && !ifscValid){
+smsg.style.color="red";smsg.innerText="Wrong IFSC Code ❌ Correct IFSC enter pannunga";return;
+}
+const data=getFormData();
+if(editId){
+await db.collection("staff").doc(editId).update(data);
+smsg.innerText="Staff Updated ✅";
+}else{
+data.createdAt=firebase.firestore.FieldValue.serverTimestamp();
+await db.collection("staff").add(data);
+smsg.innerText="Staff Added ✅";
+}
+smsg.style.color="green";clearForm(true);
+}
+
+function editStaff(id){
+const s=staffData.find(x=>x.id===id);if(!s)return;
+editId=id;
+type.value=s.type||"";title.value=s.title||"";sname.value=s.name||"";
+desig.value=s.designation||"";dept.value=s.department||"";
+collegecode.value=s.collegeCode||"";college.value=s.collegeName||"";
+bankacc.value=s.bankAccount||"";ifsc.value=s.ifsc||"";
+bankname.value=s.bankName||"";branch.value=s.branch||"";
+ifscValid=!!s.ifsc;
+ifscmsg.style.color="green";ifscmsg.innerText=s.ifsc?"Correct IFSC Code ✅":"";
+formTitle.innerText="Edit Staff";saveBtn.innerText="Update Staff";
+cancelBtn.style.display="inline-block";
+window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function clearForm(keepMsg){
+editId=null;ifscValid=false;
 type.value=title.value=sname.value=desig.value=dept.value="";
 collegecode.value=college.value=bankacc.value=ifsc.value="";
-bankname.value=branch.value="";ifscmsg.innerText="";ifscValid=false;
-smsg.style.color="green";smsg.innerText="Staff Added ✅";
+bankname.value=branch.value="";ifscmsg.innerText="";
+formTitle.innerText="Add Staff";saveBtn.innerText="Add Staff";
+cancelBtn.style.display="none";
+if(!keepMsg)smsg.innerText="";
 }
 
 function loadStaff(){
 db.collection("staff").orderBy("createdAt","asc").onSnapshot(snap=>{
-list.innerHTML="";
-let sno=1;
-snap.forEach(doc=>{
-const s=doc.data();
+staffData=[];
+snap.forEach(doc=>staffData.push({id:doc.id,...doc.data()}));
+renderStaff();
+});
+}
+
+function renderStaff(){
+const q=(search.value||"").toLowerCase();
+list.innerHTML="";let sno=1;
+staffData.forEach(s=>{
 const fullName=((s.title||"")+" "+(s.name||"")).trim();
+const text=(fullName+" "+(s.department||"")+" "+(s.collegeName||"")+" "+(s.type||"")).toLowerCase();
+if(q && !text.includes(q))return;
 list.innerHTML+=`<tr>
 <td>${sno++}</td><td>${s.type||""}</td><td>${fullName}</td>
 <td>${s.designation||""}</td><td>${s.department||""}</td>
 <td>${s.collegeCode||""}</td><td>${s.collegeName||""}</td>
 <td>${s.bankAccount||""}</td><td>${s.ifsc||""}</td>
 <td>${s.bankName||""}</td><td>${s.branch||""}</td>
-<td><button class="red" onclick="delStaff('${doc.id}')">Delete</button></td></tr>`;
-});
+<td><button onclick="editStaff('${s.id}')">Edit</button>
+<button class="red" onclick="delStaff('${s.id}')">Delete</button></td></tr>`;
 });
 }
+
 async function delStaff(id){
 if(confirm("Indha staff delete pannalama?"))
 await db.collection("staff").doc(id).delete();
+}
+
+function makeSheet(rows){
+const ws=XLSX.utils.json_to_sheet(rows);
+Object.keys(ws).forEach(k=>{
+if(k[0]!=="!" && ws[k].v!==undefined)ws[k].t="s";
+});
+return ws;
+}
+
+function downloadExcel(){
+let sno=1;
+const rows=staffData.map(s=>({
+"S.No":String(sno++),
+"Internal / External":s.type||"",
+"Name":((s.title||"")+" "+(s.name||"")).trim(),
+"Designation":s.designation||"",
+"Department":s.department||"",
+"College Code":String(s.collegeCode||""),
+"College Name":s.collegeName||"",
+"Bank Account Number":String(s.bankAccount||""),
+"IFSC Code":s.ifsc||"",
+"Bank Name":s.bankName||"",
+"Branch Name":s.branch||""
+}));
+const wb=XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(wb,makeSheet(rows),"Staff List");
+XLSX.writeFile(wb,"Staff_List.xlsx");
+}
+
+function downloadTemplate(){
+const rows=[{
+"Internal / External":"Internal","Title":"Mr.","Name":"Sample Name",
+"Designation":"Assistant Professor","Department":"CSE",
+"College Code":"001","College Name":"Sample College",
+"Bank Account Number":"00123456789","IFSC Code":"","Bank Name":"","Branch Name":""
+}];
+const wb=XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(wb,makeSheet(rows),"Staff Template");
+XLSX.writeFile(wb,"Staff_Import_Template.xlsx");
+}
+
+function pick(row,names){
+for(const n of names){
+for(const k of Object.keys(row)){
+if(k.trim().toLowerCase()===n)return String(row[k]??"").trim();
+}}
+return "";
+}
+
+async function importExcel(){
+const file=excelFile.files[0];
+if(!file){imsg.style.color="red";imsg.innerText="First Excel file select pannunga";return;}
+imsg.style.color="blue";imsg.innerText="Importing... wait pannunga";
+const data=await file.arrayBuffer();
+const wb=XLSX.read(data);
+const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{raw:false,defval:""});
+let count=0;
+for(const r of rows){
+let name=pick(r,["name"]);
+let ttl=pick(r,["title"]);
+const m=name.match(/^(Dr\.|Mr\.|Ms\.|Mrs\.)\s+(.*)$/i);
+if(!ttl && m){ttl=m[1];name=m[2];}
+if(!name)continue;
+let ifscCode=pick(r,["ifsc code","ifsc"]).toUpperCase();
+let bank=pick(r,["bank name","bank"]);
+let br=pick(r,["branch name","branch"]);
+if(ifscCode && (!bank||!br)){
+try{
+const res=await fetch("https://ifsc.razorpay.com/"+ifscCode);
+if(res.ok){const d=await res.json();bank=bank||d.BANK||"";br=br||d.BRANCH||"";}
+}catch(e){}
+}
+await db.collection("staff").add({
+type:pick(r,["internal / external","internal/external","type"]),
+title:ttl,name:name,
+designation:pick(r,["designation"]),
+department:pick(r,["department","dept"]),
+collegeCode:pick(r,["college code"]),
+collegeName:pick(r,["college name","college"]),
+bankAccount:pick(r,["bank account number","bank account","account number"]),
+ifsc:ifscCode,bankName:bank,branch:br,
+createdAt:firebase.firestore.FieldValue.serverTimestamp()
+});
+count++;
+}
+imsg.style.color="green";
+imsg.innerText=count+" Staff Imported ✅";
+excelFile.value="";
 }
 </script>
 </body>

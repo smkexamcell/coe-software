@@ -4,58 +4,133 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>COE Software</title>
 <style>
-body{font-family:Arial;background:#f1f5f9;margin:0}
-.box{max-width:380px;margin:80px auto;background:white;padding:30px;border-radius:12px;box-shadow:0 4px 20px #0002;text-align:center}
-input{width:100%;padding:12px;margin:8px 0;box-sizing:border-box;border:1px solid #ccc;border-radius:8px}
-button{width:100%;padding:12px;background:#2563eb;color:white;border:0;border-radius:8px;font-size:16px;cursor:pointer}
+body{font-family:Arial;background:#f1f5f9;margin:0;padding:20px}
+.box{max-width:1100px;margin:30px auto;background:white;padding:25px;border-radius:12px;box-shadow:0 4px 20px #0002}
+.login{max-width:380px;text-align:center}
+input,select{width:100%;padding:11px;margin:6px 0;box-sizing:border-box;border:1px solid #ccc;border-radius:8px}
+button{padding:11px 18px;background:#2563eb;color:white;border:0;border-radius:8px;cursor:pointer}
+.red{background:#dc2626}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;margin-top:20px;white-space:nowrap}
+th,td{border:1px solid #ddd;padding:9px;text-align:left}th{background:#eff6ff}
 #msg{color:red}
+@media(max-width:650px){.grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<div class="box" id="loginBox">
-<h2>COE Software</h2>
-<p>Admin Login</p>
+
+<div class="box login" id="loginBox">
+<h2>COE Software</h2><p>Admin Login</p>
 <input id="email" type="email" placeholder="Email">
 <input id="pass" type="password" placeholder="Password">
-<button onclick="login()">Login</button>
+<button style="width:100%" onclick="login()">Login</button>
 <p id="msg"></p>
 </div>
 
 <div class="box" id="dash" style="display:none">
-<h2>Welcome Admin ✅</h2>
+<div style="display:flex;justify-content:space-between;align-items:center">
+<h2>Staff / Faculty</h2>
+<button class="red" onclick="logout()">Logout</button>
+</div>
 <p id="userEmail"></p>
-<p>Firebase Login Working Successfully</p>
-<button onclick="logout()">Logout</button>
+
+<h3>Add Staff</h3>
+<div class="grid">
+<input id="sname" placeholder="Staff Name *">
+<input id="dept" placeholder="Department *">
+<select id="desig">
+<option value="">Select Designation</option>
+<option>Professor</option>
+<option>Associate Professor</option>
+<option>Assistant Professor</option>
+<option>Lab Instructor</option>
+<option>Office Staff</option>
+<option>Other</option>
+</select>
+<input id="mobile" placeholder="Mobile Number">
+<input id="semail" type="email" placeholder="Email">
+<input id="college" placeholder="College Name">
+<input id="collegecode" placeholder="College Code">
+<input id="bankacc" placeholder="Bank Account Number">
+<input id="ifsc" placeholder="IFSC Code">
+<input id="branch" placeholder="Branch Name">
+</div>
+<button onclick="addStaff()">Add Staff</button>
+<p id="smsg"></p>
+
+<h3>Staff List</h3>
+<div class="tablewrap">
+<table>
+<thead><tr>
+<th>Name</th><th>Department</th><th>Designation</th><th>Mobile</th><th>Email</th>
+<th>College Name</th><th>College Code</th>
+<th>Bank Account Number</th><th>IFSC Code</th><th>Branch Name</th><th>Action</th>
+</tr></thead>
+<tbody id="list"></tbody>
+</table>
+</div>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-const firebaseConfig = {
-  apiKey: "AIzaSyDDFYY0Tv8niykA5fNGs35qVV-1D2nLdYc",
-  authDomain: "coe-software.firebaseapp.com",
-  projectId: "coe-software",
-  storageBucket: "coe-software.firebasestorage.app",
-  messagingSenderId: "869846837370",
-  appId: "1:869846837370:web:f16d3d70da2d4992c0f3c3"
+const firebaseConfig={
+apiKey:"AIzaSyDDFYY0Tv8niykA5fNGs35qVV-1D2nLdYc",
+authDomain:"coe-software.firebaseapp.com",
+projectId:"coe-software",
+storageBucket:"coe-software.firebasestorage.app",
+messagingSenderId:"869846837370",
+appId:"1:869846837370:web:f16d3d70da2d4992c0f3c3"
 };
 firebase.initializeApp(firebaseConfig);
-const auth = firebase.auth();
-const db = firebase.firestore();
+const auth=firebase.auth(), db=firebase.firestore();
 
 function login(){
-  msg.innerText = "Checking...";
-  auth.signInWithEmailAndPassword(email.value, pass.value)
-  .catch(e => msg.innerText = e.message);
+msg.innerText="Checking...";
+auth.signInWithEmailAndPassword(email.value,pass.value)
+.catch(e=>msg.innerText=e.message);
 }
-function logout(){ auth.signOut(); }
+function logout(){auth.signOut();}
 
-auth.onAuthStateChanged(user => {
-  loginBox.style.display = user ? "none" : "block";
-  dash.style.display = user ? "block" : "none";
-  if(user) userEmail.innerText = user.email;
+auth.onAuthStateChanged(user=>{
+loginBox.style.display=user?"none":"block";
+dash.style.display=user?"block":"none";
+if(user){userEmail.innerText=user.email;loadStaff();}
 });
+
+async function addStaff(){
+if(!sname.value||!dept.value){smsg.innerText="Name + Department kandippa venum";return;}
+await db.collection("staff").add({
+name:sname.value,department:dept.value,designation:desig.value,
+mobile:mobile.value,email:semail.value,
+collegeName:college.value,collegeCode:collegecode.value,
+bankAccount:bankacc.value,ifsc:ifsc.value.toUpperCase(),branch:branch.value,
+createdAt:firebase.firestore.FieldValue.serverTimestamp()
+});
+sname.value=dept.value=desig.value=mobile.value=semail.value="";
+college.value=collegecode.value=bankacc.value=ifsc.value=branch.value="";
+smsg.innerText="Staff Added ✅";
+}
+
+function loadStaff(){
+db.collection("staff").orderBy("createdAt","desc").onSnapshot(snap=>{
+list.innerHTML="";
+snap.forEach(doc=>{
+const s=doc.data();
+list.innerHTML+=`<tr>
+<td>${s.name||""}</td><td>${s.department||""}</td><td>${s.designation||""}</td>
+<td>${s.mobile||""}</td><td>${s.email||""}</td>
+<td>${s.collegeName||""}</td><td>${s.collegeCode||""}</td>
+<td>${s.bankAccount||""}</td><td>${s.ifsc||""}</td><td>${s.branch||""}</td>
+<td><button class="red" onclick="delStaff('${doc.id}')">Delete</button></td></tr>`;
+});
+});
+}
+async function delStaff(id){
+if(confirm("Indha staff delete pannalama?"))
+await db.collection("staff").doc(id).delete();
+}
 </script>
 </body>
 </html>
